@@ -1,26 +1,503 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
+/* ============================================================
+   PREMIUM SKY BLUE & SLATE DESIGN SYSTEM
+   ============================================================ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* ── Background & Surfaces ── */
+  --bg-base:       #F3F7FA; /* Soft Light Ice Blue Base */
+  --bg-sidebar:    #E7EFF5; /* Premium Sky Blue Sidebar */
+  --bg-surface:    #FFFFFF; /* Pure White Cards */
+  --bg-elevated:   #EBF2F8; /* Raised Surfaces / Hover */
+  --bg-input:      #F7FAFC; /* Input Fields */
+  --bg-hover:      rgba(14, 165, 233, 0.06);
+
+  /* ── Hairline Borders ── */
+  --border:        #DCE5ED; /* Ice Blue border */
+  --border-strong: #BACFDF; /* Elevated Border */
+  --border-gold:   #0EA5E9; /* Sky Blue Brand Primary Border */
+
+  /* ── High-Contrast Rich Typography ── */
+  --text-primary:  #0F172A; /* Slate-900 / Deep charcoal */
+  --text-secondary:#475569; /* Slate-600 */
+  --text-muted:    #64748B; /* Slate-500 */
+  --text-disabled: #94A3B8;
+
+  /* ── Brand Gold Accents (Mapped to Sky Blue) ── */
+  --gold-primary:  #0EA5E9; /* Vibrant Sky Blue */
+  --gold-hover:    #0284C7;
+  --gold-dark:     #0369A1;
+  --gold-light:    #F0F9FF;
+  --gold-glow:     rgba(14, 165, 233, 0.18);
+
+  /* ── Rich Semantic Palette ── */
+  --sapphire:      #1D4ED8; /* New Applications */
+  --sapphire-bg:   #EFF6FF;
+  --emerald:       #047857; /* Shortlisted / Hired */
+  --emerald-bg:    #ECFDF5;
+  --amber:         #0284C7; /* Sky Blue Dark */
+  --amber-bg:      #F0F9FF; /* Soft Light Sky Blue */
+  --violet:        #6D28D9; /* Interview Scheduled */
+  --violet-bg:     #F5F3FF;
+  --orange:        #C2410C; /* Offer Sent */
+  --orange-bg:     #FFF7ED;
+  --rose:          #BE123C; /* Rejected */
+  --rose-bg:       #FFF1F2;
+  --slate:         #475569; /* On Hold */
+  --slate-bg:      #F8FAFC;
+
+  /* ── Radii & Layout ── */
+  --sidebar-w:     256px;
+  --sidebar-w-sm:  68px;
+  --header-h:      60px;
+  --radius-sm:     8px;
+  --radius:        12px;
+  --radius-lg:     16px;
+  --radius-xl:     20px;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* ============================================================
+   RESET & BASE
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+  overflow-x: hidden;
 }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #BACFDF; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #0EA5E9; }
+
+::selection { background: rgba(14, 165, 233, 0.18); color: #0F172A; }
+
+/* ============================================================
+   CHAMPAGNE CARDS & WIDGETS
+   ============================================================ */
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 8px 30px rgba(14, 165, 233, 0.12);
+}
+
+.card-gold {
+  background: linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  box-shadow: 0 4px 20px rgba(14, 165, 233, 0.1);
+}
+
+/* ============================================================
+   KPI METRIC CARDS — Sky Blue Executive Style
+   ============================================================ */
+.kpi-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(14, 165, 233, 0.05);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold-primary);
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.15);
+}
+
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--gold-primary);
+}
+
+.kpi-sapphire::before { background: var(--sapphire); }
+.kpi-emerald::before  { background: var(--emerald); }
+.kpi-amber::before    { background: var(--amber); }
+.kpi-violet::before   { background: var(--violet); }
+.kpi-orange::before   { background: var(--orange); }
+.kpi-rose::before     { background: var(--rose); }
+.kpi-slate::before    { background: var(--slate); }
+
+/* ============================================================
+   SKY BLUE PILL TABS
+   ============================================================ */
+.tech-tabs-container {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.tech-tabs-container::-webkit-scrollbar { height: 3px; }
+
+.tech-pill-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: #FFFFFF;
+  color: var(--text-secondary);
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  user-select: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+.tech-pill-tab:hover {
+  border-color: var(--gold-primary);
+  color: var(--text-primary);
+  background: var(--gold-light);
+}
+.tech-pill-tab.active {
+  background: linear-gradient(135deg, var(--gold-primary) 0%, var(--gold-hover) 100%);
+  border-color: var(--gold-dark);
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px var(--gold-glow);
+}
+.tech-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--text-secondary);
+}
+.tech-pill-tab.active .tech-pill-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: #FFFFFF;
+}
+
+/* ============================================================
+   BUTTONS
+   ============================================================ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all 0.15s ease;
+  text-decoration: none;
+  white-space: nowrap;
+  font-family: inherit;
+  line-height: 1;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--gold-primary) 0%, var(--gold-hover) 100%);
+  color: #FFFFFF;
+  border: 1px solid var(--gold-dark);
+  box-shadow: 0 2px 10px var(--gold-glow);
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--gold-hover) 0%, var(--gold-dark) 100%);
+  box-shadow: 0 4px 16px var(--gold-glow);
+  transform: translateY(-1px);
+}
+
+.btn-ghost {
+  background: #FFFFFF;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--gold-light);
+  color: var(--text-primary);
+  border-color: var(--gold-primary);
+}
+
+.btn-sm  { padding: 6px 12px; font-size: 12px; border-radius: 7px; }
+.btn-lg  { padding: 12px 24px; font-size: 15px; border-radius: var(--radius); }
+.btn-icon{ padding: 8px; border-radius: var(--radius-sm); }
+
+/* ============================================================
+   INPUTS
+   ============================================================ */
+.input {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  padding: 9px 14px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  width: 100%;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.02);
+}
+.input::placeholder { color: var(--text-muted); }
+.input:focus {
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
+}
+.form-input {
+  width: 100%;
+  background: rgba(240, 249, 255, 0.5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 10px 16px !important;
+  outline: none;
+  transition: all 0.15s ease;
+}
+.form-input:focus {
+  background: #FFFFFF;
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 0 4px var(--gold-glow);
+}
+textarea.form-input {
+  height: 128px;
+  resize: none;
+  padding: 12px 16px !important;
+}
+
+/* ============================================================
+   BADGES & CHIPS
+   ============================================================ */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.badge-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   TABLE STYLES
+   ============================================================ */
+.table-row {
+  display: flex !important;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.12s ease;
+  cursor: pointer;
+}
+.table-row:hover { background: var(--gold-light); }
+.table-row:last-child { border-bottom: none; }
+
+/* ============================================================
+   SCORE BAR
+   ============================================================ */
+.score-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+}
+.score-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ============================================================
+   SIDEBAR NAVIGATION
+   ============================================================ */
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9.5px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.12s ease;
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.sidebar-link:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.sidebar-link.active {
+  background: linear-gradient(135deg, var(--gold-light) 0%, var(--bg-elevated) 100%);
+  border-color: var(--gold-primary);
+  color: var(--gold-dark);
+  box-shadow: 0 2px 8px var(--gold-glow);
+}
+.sidebar-link.active svg { color: var(--gold-dark); }
+
+/* ============================================================
+   SKELETON SHIMMER
+   ============================================================ */
+@keyframes shimmer {
+  0%   { background-position: -800px 0; }
+  100% { background-position: 800px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg,
+    #E2E8F0 0%,
+    #F1F5F9 50%,
+    #E2E8F0 100%);
+  background-size: 800px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 6px;
+}
+
+/* ============================================================
+   SPINNER
+   ============================================================ */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  border-radius: 50%;
+  border: 2px solid rgba(14, 165, 233, 0.25);
+  border-top-color: var(--gold-primary);
+  animation: spin 0.75s linear infinite;
+}
+
+/* ============================================================
+   COMMAND PALETTE
+   ============================================================ */
+.cmd-backdrop {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(28, 25, 23, 0.45);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+}
+.cmd-panel {
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  width: 100%;
+  max-width: 580px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+.cmd-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 16px 0;
+}
+.cmd-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border-left: 3px solid transparent;
+  margin-bottom: 2px;
+}
+.cmd-item.active {
+  background: var(--bg-hover);
+  border-left-color: var(--gold-primary);
+}
+
+/* ============================================================
+   RECHARTS OVERRIDES
+   ============================================================ */
+.recharts-text, .recharts-cartesian-axis-tick-value {
+  fill: #475569 !important;
+  font-size: 11.5px !important;
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+}
+.recharts-cartesian-grid-horizontal line,
+.recharts-cartesian-grid-vertical line {
+  stroke: #E2E8F0 !important;
+}
+.recharts-cartesian-axis-line { stroke: #CBD5E1 !important; }
+
+/* ============================================================
+   FONTS & UTILITIES
+   ============================================================ */
+.font-serif { font-family: 'Playfair Display', serif; }
+.font-mono { font-family: 'JetBrains Mono', monospace; }
+
+/* ============================================================
+   GLOBAL LIGHT-THEME READABILITY & CONTRAST OVERRIDES
+   ============================================================ */
+body :not(.btn):not(.badge):not(.badge-dot):not(.bg-indigo-600):not(.bg-rose-600):not(.bg-emerald-600):not(.bg-red-600):not(.bg-amber-600):not(.bg-blue-600).text-white {
+  color: var(--text-primary) !important;
+}
+
+body .text-zinc-400,
+body .text-zinc-500,
+body .text-stone-300,
+body .text-stone-400,
+body .text-stone-500,
+body .text-neutral-400,
+body .text-slate-400,
+body .text-indigo-300 {
+  color: var(--text-secondary) !important;
+  font-weight: 600 !important;
+}
+
+input {
+  color: var(--text-primary) !important;
+}
+input::placeholder {
+  color: var(--text-muted) !important;
+}
+
+/* Specific elements needing high-contrast on light base */
+h1, h2, h3, h4, h5, h6 {
+  color: var(--text-primary) !important;
+}
+

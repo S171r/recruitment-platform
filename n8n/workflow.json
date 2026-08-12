@@ -1,0 +1,754 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "dd27aa85-4b99-4fa2-bca2-d1f4d14364eb",
+      "name": "New Resume Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -464,
+        1104
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "AcDz1NjUgq8UXEHQ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ Object.keys($binary || {}).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aa1a8ce1-8b25-4f74-acb5-04f0b4ebb5a4",
+      "name": "Has Attachment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item;\nconst binaryData = item.binary || {};\nconst binaryKeys = Object.keys(binaryData);\n\nlet fileExt = 'pdf';\nlet originalName = 'resume.pdf';\n\nif (binaryKeys.length > 0) {\n  const firstKey = binaryKeys[0];\n  item.binary.resume = binaryData[firstKey];\n  item.binary.data = binaryData[firstKey];\n  const bin = binaryData[firstKey];\n  if (bin) {\n    originalName = bin.fileName || 'resume.pdf';\n    if (bin.fileExtension) {\n      fileExt = String(bin.fileExtension).toLowerCase().replace('.', '').trim();\n    } else if (bin.fileName) {\n      const parts = String(bin.fileName).split('.');\n      if (parts.length > 1) { fileExt = parts.pop().toLowerCase().trim(); }\n    } else if (bin.mimeType) {\n      if (bin.mimeType.includes('pdf')) fileExt = 'pdf';\n      else if (bin.mimeType.includes('word') || bin.mimeType.includes('officedocument')) fileExt = 'docx';\n    }\n  }\n}\n\nlet rawFrom = item.json.From || item.json.from || item.json.headers?.from || '';\nlet fromStr = '';\nlet senderEmail = '';\nlet senderName = '';\n\nif (typeof rawFrom === 'string') {\n  fromStr = rawFrom;\n} else if (rawFrom && typeof rawFrom === 'object') {\n  if (typeof rawFrom.text === 'string') {\n    fromStr = rawFrom.text;\n  } else if (Array.isArray(rawFrom.value) && rawFrom.value.length > 0) {\n    const val = rawFrom.value[0];\n    senderEmail = val.address || '';\n    senderName = val.name || senderEmail.split('@')[0] || '';\n  } else if (rawFrom.address) {\n    senderEmail = rawFrom.address || '';\n    senderName = rawFrom.name || senderEmail.split('@')[0] || '';\n  } else {\n    fromStr = JSON.stringify(rawFrom);\n  }\n} else {\n  fromStr = String(rawFrom || '');\n}\n\nif (!senderEmail && fromStr) {\n  const emailMatch = fromStr.match(/<([^>]+)>/);\n  if (emailMatch && emailMatch[1]) {\n    senderEmail = emailMatch[1].trim();\n    senderName = fromStr.split('<')[0].replace(/\"/g, '').trim();\n  } else if (fromStr.includes('@')) {\n    senderEmail = fromStr.trim();\n    senderName = senderEmail.split('@')[0];\n  } else {\n    senderEmail = fromStr.trim();\n    senderName = fromStr.trim();\n  }\n}\n\nfunction extractEmailsList(val) {\n  if (!val) return [];\n  if (typeof val === 'string') {\n    const matches = val.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g) || [];\n    return matches.map(m => m.trim().toLowerCase());\n  }\n  if (Array.isArray(val)) { return val.flatMap(extractEmailsList); }\n  if (typeof val === 'object') {\n    if (val.address) return [val.address.trim().toLowerCase()];\n    if (val.value) return extractEmailsList(val.value);\n  }\n  return [];\n}\n\nconst rawTo = item.json.To || item.json.to || item.json.headers?.to || '';\nconst toEmails = extractEmailsList(rawTo);\n\nconst ccEmails = extractEmailsList(item.json.Cc || item.json.cc || item.json.headers?.cc || '');\nconst bccEmails = extractEmailsList(item.json.Bcc || item.json.bcc || item.json.headers?.bcc || '');\n\nlet receivedAt = new Date().toISOString();\nif (item.json.date) {\n  try {\n    const parsedDate = new Date(item.json.date);\n    if (!isNaN(parsedDate.getTime())) { receivedAt = parsedDate.toISOString(); }\n  } catch (e) {}\n}\n\n// === UNIQUE TRANSACTION ID: Native email Message-ID ONLY ===\n// Gmail/IMAP assigns a globally unique Message-ID to every email like <CABxxx@mail.gmail.com>\n// This never changes when the same email is re-processed. No random numbers ever.\nlet nativeId = ''\n  || item.json['message-id']\n  || item.json['Message-ID']\n  || item.json.messageId\n  || item.json.id\n  || item.json.uid\n  || (item.json.headers && (item.json.headers['message-id'] || item.json.headers['Message-ID']))\n  || '';\n\nnativeId = String(nativeId).trim().replace(/^<+|>+$/g, '').trim();\n\nlet uniqueMessageId;\nif (nativeId && nativeId.length > 4) {\n  uniqueMessageId = nativeId;\n} else {\n  // DETERMINISTIC hash - same inputs always produce same output, no randomness\n  const stableKey = [\n    senderEmail.toLowerCase(),\n    String(item.json.Subject || item.json.subject || '').toLowerCase().trim(),\n    receivedAt.substring(0, 16) // Use minute precision (YYYY-MM-DDTHH:mm) not seconds\n  ].join('|');\n  let h = 5381;\n  for (let i = 0; i < stableKey.length; i++) {\n    h = ((h << 5) + h) ^ stableKey.charCodeAt(i);\n    h = h >>> 0; // keep unsigned 32-bit\n  }\n  let h2 = 0x811c9dc5;\n  for (let i = 0; i < stableKey.length; i++) {\n    h2 ^= stableKey.charCodeAt(i);\n    h2 = (h2 * 0x01000193) >>> 0;\n  }\n  uniqueMessageId = 'det_' + h.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');\n}\n\nreturn {\n  json: {\n    ...item.json,\n    senderEmail: senderEmail || 'candidate@gmail.com',\n    senderName: senderName || 'Candidate',\n    subject: String(item.json.Subject || item.json.subject || ''),\n    emailBody: String(item.json.text || item.json.textPlain || item.json.snippet || item.json.html || ''),\n    receivedAt,\n    fileExt: fileExt || 'pdf',\n    originalName,\n    messageId: uniqueMessageId,\n    toEmails: toEmails.length > 0 ? toEmails : ['recruitment@company.com'],\n    ccEmails,\n    bccEmails\n  },\n  binary: item.binary\n};"
+      },
+      "id": "3b6e6c0c-dc6e-4b8b-9f23-6b59df539e79",
+      "name": "Prepare Email + Attachment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ String($json.fileExt || '').toLowerCase() }}",
+                    "rightValue": "pdf",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ String($json.fileExt || '').toLowerCase() }}",
+                    "rightValue": "docx",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                }
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": 0
+        }
+      },
+      "id": "ae2fd5f9-66b6-4ec8-8180-6a4644533b23",
+      "name": "Route by File Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        960,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "resume",
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "id": "5b4a53d7-6015-4311-a20a-9af78196a652",
+      "name": "Extract Text (PDF)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: {\n    text: ''\n  }\n};"
+      },
+      "alwaysOutputData": true,
+      "id": "5293b501-6772-45ea-b0af-df97c91113f5",
+      "name": "Extract Text (DOCX)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "text",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "abe2df17-a38f-460c-8433-eb267d802ca7",
+      "name": "No Attachment / Unsupported",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        1136
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item;\nconst currentJson = item.json || {};\n\nlet upstreamJson = {};\ntry {\n  if ($node['Prepare Email + Attachment'] && $node['Prepare Email + Attachment'].json) {\n    upstreamJson = $node['Prepare Email + Attachment'].json;\n  }\n} catch (e) {}\n\nlet resumeText = '';\nconst fileExt = String(currentJson.fileExt || upstreamJson.fileExt || '').toLowerCase();\nif (fileExt === 'docx' || fileExt === 'pdf') {\n  resumeText = String(currentJson.text || currentJson.data || '').trim();\n} else {\n  resumeText = String(currentJson.text || currentJson.data || currentJson.content || upstreamJson.text || upstreamJson.data || '').trim();\n}\nconst emailBody = String(upstreamJson.emailBody || currentJson.emailBody || currentJson.textPlain || currentJson.snippet || '').trim();\nconst subject = String(upstreamJson.subject || currentJson.subject || currentJson.Subject || '').trim();\nconst senderEmail = String(upstreamJson.senderEmail || currentJson.senderEmail || currentJson.from || '').trim();\nconst senderName = String(upstreamJson.senderName || currentJson.senderName || '').trim();\nconst receivedAt = upstreamJson.receivedAt || currentJson.receivedAt || new Date().toISOString();\nconst toEmails = upstreamJson.toEmails || ['recruitment@company.com'];\n\nconst fullText = (resumeText + '\\n' + emailBody + '\\n' + subject).trim();\nconst lower = fullText.toLowerCase();\n\nconst categories = {\n  'Pega': ['pega', 'pegasystems', 'pega prpc', 'pega rules', 'pega ldb', 'pega diagnostic cloud', 'pega infinity', 'case management framework', 'cssa', 'csa'],\n  'Java': ['java', 'j2ee', 'spring boot', 'spring framework', 'hibernate', 'java8', 'java 8', 'java 11', 'java 17', 'microservices', 'maven'],\n  'React': ['react', 'reactjs', 'react.js', 'redux', 'next.js', 'jsx', 'react native', 'typescript', 'javascript', 'tailwind'],\n  'AI & ML': ['machine learning', 'artificial intelligence', 'ai/ml', 'tensorflow', 'pytorch', 'nlp', 'deep learning', 'data science', 'llm', 'generative ai', 'python']\n};\n\nconst scores = {};\nconst matched = {};\nfor (const [cat, keywords] of Object.entries(categories)) {\n  let count = 0;\n  const hits = [];\n  for (const kw of keywords) {\n    const escaped = kw.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n    const re = new RegExp('\\\\b' + escaped + '\\\\b', 'gi');\n    const found = lower.match(re);\n    if (found) {\n      count += found.length;\n      if (!hits.includes(kw)) hits.push(kw);\n    }\n  }\n  scores[cat] = count;\n  matched[cat] = hits;\n}\n\nlet bestCategory = 'Other';\nlet bestScore = 0;\nfor (const [cat, score] of Object.entries(scores)) {\n  if (score > bestScore) {\n    bestScore = score;\n    bestCategory = cat;\n  }\n}\n\nlet candidateEmail = '';\nif (resumeText) {\n  const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g;\n  const extractedEmails = resumeText.match(emailRegex);\n  if (extractedEmails && extractedEmails.length > 0) {\n    const validEmail = extractedEmails.find(e => !e.includes('noreply') && !e.includes('mailer'));\n    if (validEmail) candidateEmail = validEmail.trim();\n  }\n}\nif (!candidateEmail) {\n  candidateEmail = senderEmail;\n}\n\nconst phoneRegex = /(\\+?\\d{1,3}[-.\\s]?)?\\(?\\d{3,4}\\)?[-.\\s]?\\d{3,4}[-.\\s]?\\d{3,4}/;\nconst phoneMatch = fullText.match(phoneRegex);\n\nlet candidateName = '';\nconst nameRegexes = [\n  /Full\\s+Name:\\s*([^\\n\\r]+)/i,\n  /Name:\\s*([^\\n\\r]+)/i\n];\nfor (const regex of nameRegexes) {\n  const match = fullText.match(regex);\n  if (match && match[1]) {\n    const parsedName = match[1].trim();\n    if (parsedName.length > 2 && parsedName.length < 40 && !parsedName.toLowerCase().includes('position') && !parsedName.toLowerCase().includes('developer')) {\n      candidateName = parsedName;\n      break;\n    }\n  }\n}\nif (!candidateName) {\n  candidateName = senderName;\n}\nif ((!candidateName || candidateName === 'Candidate' || candidateName === 'Unknown Candidate' || candidateName.includes('@')) && resumeText) {\n  const firstLine = resumeText.split('\\n').map(l => l.trim()).find(l => l.length > 2 && l.length < 40);\n  if (firstLine && !firstLine.toLowerCase().includes('resume') && !firstLine.toLowerCase().includes('curriculum')) {\n    candidateName = firstLine;\n  }\n}\n\nconst ctcMatch = fullText.match(/Current CTC:\\s*([^\\n]+)/i);\nconst currentCTC = ctcMatch ? ctcMatch[1].trim() : '';\n\nconst expCtcMatch = fullText.match(/Expected CTC:\\s*([^\\n]+)/i);\nconst expectedCTC = expCtcMatch ? expCtcMatch[1].trim() : '';\n\nconst npMatch = fullText.match(/Notice Period:\\s*([^\\n]+)/i);\nconst noticePeriod = npMatch ? npMatch[1].trim() : '';\n\nconst locMatch = fullText.match(/Location:\\s*([^\\n]+)/i);\nconst location = locMatch ? locMatch[1].trim() : '';\n\nconst compMatch = fullText.match(/Company:\\s*([^\\n]+)/i);\nconst currentCompany = compMatch ? compMatch[1].trim() : '';\n\nconst expMatch = fullText.match(/Total Experience:\\s*([\\d.]+)/i);\nconst totalExperience = expMatch ? parseFloat(expMatch[1]) : 3;\n\nconst relExpMatch = fullText.match(/Relevant Experience:\\s*([\\d.]+)/i);\nconst relevantExperience = relExpMatch ? parseFloat(relExpMatch[1]) : 3;\n\nconst avatarColors = ['#C5A059', '#B38E46', '#9A7432', '#785816', '#6366f1', '#10b981', '#f59e0b', '#ec4899'];\nconst randColor = avatarColors[Math.floor(Math.random() * avatarColors.length)];\n\nconst originalName = upstreamJson.originalName || 'resume.pdf';\n\n\n// Extract certifications\nconst certificationsList = [];\nconst certKeywords = [\"AWS Certified\", \"Azure Certified\", \"Google Cloud Certified\", \"Pega Certified\", \"PMP\", \"Scrum Master\", \"CSM\", \"CISSP\", \"Oracle Certified\", \"Java Certified\", \"Salesforce Certified\", \"Certified Kubernetes\", \"CKA\", \"CKAD\", \"CCNA\", \"CCNP\", \"ITIL\", \"Six Sigma\", \"TOGAF\", \"Pega System Architect\", \"Pega Senior System Architect\", \"CSSA\", \"CSA\", \"CLSA\", \"Pega Lead System Architect\", \"Microsoft Certified\"];\nfor (const cert of certKeywords) {\n  if (fullText.toLowerCase().includes(cert.toLowerCase())) {\n    certificationsList.push(cert);\n  }\n}\nconst certSectionMatch = fullText.match(/(?:Certifications|Licenses\\s*&\\s*Certifications|Accreditations):\\s*([\\s\\S]*?)(?:\\n\\n|\\n[A-Z][a-z]+:|\\n[A-Z]{3,})/i);\nif (certSectionMatch && certSectionMatch[1]) {\n  const lines = certSectionMatch[1].split('\\n')\n    .map(l => l.replace(/^[-*•\\d.\\s]+/, '').trim())\n    .filter(l => l.length > 3 && l.length < 100 && !l.includes(':'));\n  for (const line of lines) {\n    if (!certificationsList.includes(line)) {\n      certificationsList.push(line);\n    }\n  }\n}\n\n// Combine matched skills from all categories\nconst allSkills = [];\nfor (const [cat, hits] of Object.entries(matched)) {\n  for (const hit of hits) {\n    if (!allSkills.includes(hit)) {\n      allSkills.push(hit);\n    }\n  }\n}\n\nreturn {\n  json: {\n    name: candidateName || 'Candidate Application',\n    email: candidateEmail || 'applicant@recruitment.com',\n    phone: phoneMatch ? phoneMatch[0].trim() : '',\n    status: 'NEW',\n    primaryTechnology: bestCategory,\n    technologyCategory: bestCategory,\n    skills: allSkills,\n    emailSubject: subject,\n    emailBody: emailBody.slice(0, 2000),\n    resumeText: resumeText.slice(0, 5000),\n    receivedAt: receivedAt,\n    isActive: true,\n    isDuplicate: false,\n    currentCTC,\n    expectedCTC,\n    noticePeriod,\n    currentLocation: location || 'Hyderabad',\n    currentCompany: currentCompany || 'Envisioned Strategy Consulting',\n    totalExperience,\n    relevantExperience,\n    avatarColor: randColor,\n    resumeOriginalName: originalName,\n    resumePath: '/uploads/' + originalName,\n    createdAt: receivedAt,\n    updatedAt: receivedAt,\n    fileExt: currentJson.fileExt || 'pdf',\n    certifications: certificationsList,\n    messageId: upstreamJson.messageId || '',\n    senderEmail: upstreamJson.senderEmail || '',\n    toEmails: toEmails,\n    ccEmails: upstreamJson.ccEmails || [],\n    bccEmails: upstreamJson.bccEmails || []\n  }\n};"
+      },
+      "id": "b240b2b9-9472-4482-a99d-108de366a926",
+      "name": "Classify & Extract Candidate Info",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "candidates",
+        "fields": "name,email,phone,status,primaryTechnology,technologyCategory,skills,certifications,emailSubject,emailBody,resumeText,receivedAt,isActive,isDuplicate,currentCTC,expectedCTC,noticePeriod,currentLocation,currentCompany,totalExperience,relevantExperience,avatarColor,resumeOriginalName,resumePath,messageId,senderEmail,ccEmails,bccEmails,createdAt,updatedAt",
+        "options": {}
+      },
+      "id": "7162847f-4137-4a20-98d5-6a064e6a75f0",
+      "name": "Save Candidate to MongoDB",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2352,
+        1136
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "gMDXT96JgWMKO57K",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// After INSERT, $input.item.json contains the inserted document with _id\nconst savedCandidate = $input.item.json || {};\n\n// Get the upstream data for email fields\nlet candidateData = {};\ntry {\n  candidateData = $(\"Merge Candidate Data\").item.json || {};\n} catch(e) {\n  candidateData = savedCandidate;\n}\n\n// Extract _id from the inserted candidate document\nlet candidateId = null;\nif (savedCandidate._id) {\n  let cidStr = '';\n  if (typeof savedCandidate._id === 'object' && savedCandidate._id.$oid) {\n    cidStr = savedCandidate._id.$oid;\n  } else {\n    cidStr = String(savedCandidate._id);\n  }\n  candidateId = cidStr ? { \"$oid\": cidStr } : null;\n}\n\nconst messageId = candidateData.messageId || savedCandidate.messageId || '';\nconst receivedAt = candidateData.receivedAt || savedCandidate.receivedAt || new Date().toISOString();\n\nreturn {\n  json: {\n    messageId,\n    fromName: candidateData.name || savedCandidate.name || 'Candidate',\n    fromEmail: candidateData.senderEmail || savedCandidate.senderEmail || candidateData.email || 'applicant@recruitment.com',\n    toEmails: candidateData.toEmails || savedCandidate.toEmails || ['recruitment@company.com'],\n    subject: candidateData.emailSubject || savedCandidate.emailSubject || 'Application for Position',\n    bodyText: candidateData.emailBody || savedCandidate.emailBody || '',\n    snippet: (candidateData.emailBody || savedCandidate.emailBody || '').slice(0, 200),\n    isRead: false,\n    isStarred: false,\n    ccEmails: candidateData.ccEmails || savedCandidate.ccEmails || [],\n    bccEmails: candidateData.bccEmails || savedCandidate.bccEmails || [],\n    receivedAt,\n    hasResume: true,\n    candidateId,\n    processingStatus: 'DONE',\n    createdAt: receivedAt,\n    updatedAt: receivedAt\n  }\n};"
+      },
+      "id": "128d1f29-fe8a-43aa-8f24-d9acaf791ac7",
+      "name": "Prepare Email Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "emails",
+        "fields": "messageId,fromName,fromEmail,toEmails,ccEmails,bccEmails,subject,bodyText,snippet,isRead,isStarred,receivedAt,hasResume,candidateId,processingStatus,createdAt,updatedAt",
+        "options": {}
+      },
+      "id": "317a4b70-f27c-47e8-8103-9955a7903864",
+      "name": "Save Email to MongoDB",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        2896,
+        1024
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "gMDXT96JgWMKO57K",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const savedEmail = $(\"Save Email to MongoDB\").item.json || {};\nlet emailId = null;\nif (savedEmail._id) {\n  let eidStr = typeof savedEmail._id === 'object' ? (savedEmail._id.$oid || '') : String(savedEmail._id);\n  emailId = eidStr ? { \"$oid\": eidStr } : null;\n}\n\nlet candidateJson = {};\ntry {\n  candidateJson = $(\"Merge Candidate Data\").item.json || {};\n} catch(e) {}\n\nlet emailPayloadJson = {};\ntry {\n  emailPayloadJson = $(\"Prepare Email Payload\").item.json || {};\n} catch(e) {\n  emailPayloadJson = $input.item.json || {};\n}\n\nlet candidateId = '';\n// Try to get it from Save Candidate to MongoDB (for new candidates)\ntry {\n  const saveNode = $(\"Save Candidate to MongoDB\");\n  if (saveNode && saveNode.item && saveNode.item.json && saveNode.item.json._id) {\n    const cid = saveNode.item.json._id;\n    candidateId = typeof cid === 'object' ? (cid.$oid || '') : String(cid);\n  }\n} catch (e) {}\n\n// If not found, try to get it from Merge Candidate Data (for existing candidates)\nif (!candidateId) {\n  try {\n    const mergeNode = $(\"Merge Candidate Data\");\n    if (mergeNode && mergeNode.item && mergeNode.item.json) {\n      const json = mergeNode.item.json;\n      const cid = json.existingId || json._id;\n      if (cid) {\n        candidateId = typeof cid === 'object' ? (cid.$oid || '') : String(cid);\n      }\n    }\n  } catch (e) {}\n}\n\nlet binaryData = {};\ntry {\n  binaryData = $(\"Prepare Email + Attachment\").item.binary || {};\n} catch (e) {}\n\nconst binaryKeys = Object.keys(binaryData);\nlet fileBase64 = '';\nlet originalName = 'resume.pdf';\nlet mimeType = 'application/pdf';\nlet size = 0;\nlet ext = 'pdf';\n\nif (binaryKeys.length > 0) {\n  const firstKey = binaryKeys[0];\n  const bin = binaryData[firstKey];\n  if (bin) {\n    if (bin.data === 'filesystem-v2') {\n      try {\n        const buffer = await this.helpers.getBinaryDataBuffer(0, firstKey);\n        fileBase64 = buffer.toString('base64');\n      } catch (err) {\n        fileBase64 = 'Error reading binary data: ' + err.message;\n      }\n    } else {\n      fileBase64 = bin.data || '';\n    }\n    originalName = bin.fileName || 'resume.pdf';\n    mimeType = bin.mimeType || 'application/pdf';\n    size = bin.size || 0;\n    const parts = originalName.split('.');\n    if (parts.length > 1) {\n      ext = parts.pop().toLowerCase().trim();\n    } else {\n      ext = mimeType.includes('word') || mimeType.includes('officedocument') ? 'docx' : 'pdf';\n    }\n  }\n}\n\nlet extractedText = '';\ntry {\n  extractedText = $(\"Classify & Extract Candidate Info\").item.json.resumeText || '';\n} catch(e) {}\n\nconst receivedAt = candidateJson.receivedAt || emailPayloadJson.receivedAt || new Date().toISOString();\n\nreturn {\n  json: {\n    emailId,\n    candidateId: candidateId ? { \"$oid\": candidateId } : null,\n    originalName,\n    fileName: originalName,\n    mimeType,\n    size,\n    extension: ext,\n    storagePath: '/uploads/' + originalName,\n    isResume: true,\n    isCoverLetter: false,\n    isPortfolio: false,\n    extractedText,\n    ocrUsed: false,\n    fileData: fileBase64,\n    createdAt: receivedAt,\n    updatedAt: receivedAt\n  }\n};"
+      },
+      "id": "bf4087da-4298-4cc2-83a7-2cacb6a14c03",
+      "name": "Prepare Attachment Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "attachments",
+        "fields": "emailId,candidateId,originalName,fileName,mimeType,size,extension,storagePath,isResume,isCoverLetter,isPortfolio,extractedText,ocrUsed,fileData,createdAt,updatedAt",
+        "options": {}
+      },
+      "id": "16a911f3-77db-46c7-89bd-120e4aef1a59",
+      "name": "Save Attachment to MongoDB",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3392,
+        1024
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "gMDXT96JgWMKO57K",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "collection": "candidates",
+        "options": {},
+        "query": "={\n  \"email\": \"{{ ($json.email || $json.senderEmail || '').toLowerCase().trim() }}\"\n}",
+        "operation": "find"
+      },
+      "alwaysOutputData": true,
+      "id": "38e5708b-ba97-4648-9e4e-20dc8772ba43",
+      "name": "Find Existing Candidate",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        1024
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "gMDXT96JgWMKO57K",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const findResult = $input.item.json;\nconst extracted = $(\"Classify & Extract Candidate Info\").item.json;\n\n// Pass through all extracted data. The upsert in \"Save Candidate to MongoDB\"\n// will handle deduplication using messageId. If a record already exists with\n// this messageId, MongoDB will NOT insert a new one ($setOnInsert is a no-op).\nreturn {\n  json: {\n    ...extracted,\n    existingId: (findResult && findResult._id) ? String(findResult._id) : null,\n    toEmails: extracted.toEmails || ['recruitment@company.com'],\n    alreadyExists: (findResult && findResult._id) ? \"true\" : \"false\"\n  }\n};"
+      },
+      "id": "b0910ee0-fec8-4a86-ac4a-ba486fde32e1",
+      "name": "Merge Candidate Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.alreadyExists }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "b93c898e-399e-4451-9387-10748a359416"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "430dc354-c23e-49c3-9403-63252186ae12",
+      "name": "Candidate Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "collection": "emails",
+        "options": {},
+        "query": "={\n  \"messageId\": \"{{ $json.messageId }}\"\n}",
+        "operation": "find"
+      },
+      "alwaysOutputData": true,
+      "id": "f2e8c212-e88e-4a6f-bd3c-efea88d752dd",
+      "name": "Find Existing Email",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        1024
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "gMDXT96JgWMKO57K",
+          "name": "MongoDB account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const findResult = $input.item.json;\nconst preparedItem = $(\"Prepare Email + Attachment\").item;\n\nreturn {\n  json: {\n    ...preparedItem.json,\n    emailAlreadyExists: (findResult && findResult._id) ? \"true\" : \"false\"\n  },\n  binary: preparedItem.binary\n};"
+      },
+      "id": "m3e8c212-d88e-4a6f-bd3c-efea88d752ee",
+      "name": "Merge Email Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.emailAlreadyExists }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "c93c898e-399e-4451-9387-10748a359416"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "440dc354-c23e-49c3-9403-63252186ae23",
+      "name": "Email Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: $(\"Find Existing Candidate\").item.json\n};"
+      },
+      "id": "e8a3a2d2-28cb-44ab-bb4b-32ac4e7912cd",
+      "name": "Pass Existing Candidate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2360,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const candidate = $(\"Prepare Email Payload\").item.json || {};\nlet candidateId = '';\ntry {\n  const saveNode = $(\"Save Candidate to MongoDB\");\n  if (saveNode && saveNode.item && saveNode.item.json && saveNode.item.json._id) {\n    const cid = saveNode.item.json._id;\n    candidateId = typeof cid === 'object' ? (cid.$oid || '') : String(cid);\n  }\n} catch (e) {}\nif (!candidateId) {\n  try {\n    const mergeNode = $(\"Merge Candidate Data\");\n    if (mergeNode && mergeNode.item && mergeNode.item.json) {\n      const json = mergeNode.item.json;\n      const cid = json.existingId || json._id;\n      if (cid) {\n        candidateId = typeof cid === 'object' ? (cid.$oid || '') : String(cid);\n      }\n    }\n  } catch (e) {}\n}\n\nconst candidateName = candidate.fromName || 'Unknown Candidate';\nconst subject = candidate.subject || 'New Application';\n\nreturn {\n  json: {\n    userId: { \"$oid\": \"000000000000000000000000\" },\n    type: \"NEW_APPLICATION\",\n    title: \"New Email Received\",\n    message: `Received email \"${subject}\" from candidate ${candidateName}`,\n    entityId: candidateId ? { \"$oid\": candidateId } : null,\n    entityType: \"CANDIDATE\",\n    isRead: false,\n    link: candidateId ? `/candidates/${candidateId}` : null,\n    createdAt: new Date().toISOString(),\n    updatedAt: new Date().toISOString()\n  }\n};"
+      },
+      "id": "c1f7a2d2-28cb-44ab-bb4b-32ac4e7912aa",
+      "name": "Prepare Notification Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3600,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "collection": "notifications",
+        "options": {},
+        "query": "{}",
+        "operation": "insert"
+      },
+      "id": "d1f7a2d2-28cb-44ab-bb4b-32ac4e7912ab",
+      "name": "Create Notification",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        3840,
+        1024
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "gMDXT96JgWMKO57K",
+          "name": "MongoDB account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "New Resume Email": {
+      "main": [
+        [
+          {
+            "node": "Has Attachment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Attachment?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Email + Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Attachment / Unsupported",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text (PDF)": {
+      "main": [
+        [
+          {
+            "node": "Classify & Extract Candidate Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text (DOCX)": {
+      "main": [
+        [
+          {
+            "node": "Classify & Extract Candidate Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Attachment / Unsupported": {
+      "main": [
+        [
+          {
+            "node": "Classify & Extract Candidate Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify & Extract Candidate Info": {
+      "main": [
+        [
+          {
+            "node": "Find Existing Candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Candidate to MongoDB": {
+      "main": [
+        [
+          {
+            "node": "Prepare Email Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Email Payload": {
+      "main": [
+        [
+          {
+            "node": "Save Email to MongoDB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Email to MongoDB": {
+      "main": [
+        [
+          {
+            "node": "Prepare Attachment Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Attachment Payload": {
+      "main": [
+        [
+          {
+            "node": "Save Attachment to MongoDB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Candidate": {
+      "main": [
+        [
+          {
+            "node": "Merge Candidate Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Candidate Data": {
+      "main": [
+        [
+          {
+            "node": "Candidate Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Candidate Exists?": {
+      "main": [
+        [
+          {
+            "node": "Pass Existing Candidate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Candidate to MongoDB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Email + Attachment": {
+      "main": [
+        [
+          {
+            "node": "Find Existing Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Email": {
+      "main": [
+        [
+          {
+            "node": "Merge Email Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Email Data": {
+      "main": [
+        [
+          {
+            "node": "Email Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Exists?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Route by File Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by File Type": {
+      "main": [
+        [
+          {
+            "node": "Extract Text (PDF)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Text (DOCX)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass Existing Candidate": {
+      "main": [
+        [
+          {
+            "node": "Prepare Email Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Attachment to MongoDB": {
+      "main": [
+        [
+          {
+            "node": "Prepare Notification Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Notification Payload": {
+      "main": [
+        [
+          {
+            "node": "Create Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b796a94200e91ccbe8a1f83fd72035a6f6bbb4c210b4ed48b8376fcfd598715d"
+  }
+}
